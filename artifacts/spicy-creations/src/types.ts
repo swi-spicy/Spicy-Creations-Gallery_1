@@ -7,9 +7,10 @@ export interface GalleryImage {
 export interface Designer {
   id: string;
   name: string;
-  nameAr: string;
+  nameAr?: string;
   bio?: string;
   bioAr?: string;
+  profilePhoto?: string;
   images: GalleryImage[];
   createdAt: number;
 }
