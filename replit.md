@@ -16,6 +16,24 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
+## Artifacts
+
+### Spicy Creations (إبداعات سبايسي)
+- **Path**: `artifacts/spicy-creations/`
+- **Type**: React + Vite (frontend-only, no backend)
+- **URL**: `/` (root)
+- **Description**: A high-end digital museum portfolio gallery with black & red identity.
+- **Features**:
+  - Bilingual Arabic/English UI (Cairo font for Arabic, Inter for English)
+  - RTL support for Arabic content
+  - Artist directory with horizontal-scrollable galleries
+  - Hidden admin mode (double-click logo → passkey: سبايسي داعس الكل)
+  - Full CRUD for designers and images (localStorage persistence)
+  - Image upload as Base64
+  - Real-time search by designer name
+  - Immersive lightbox for image preview with keyboard navigation
+  - Responsive, mobile-friendly design
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages

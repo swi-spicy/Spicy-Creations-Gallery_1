@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Spicy Creations"
+version = "1.0.0"
+id = "artifacts/spicy-creations"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19125
+
+[services.development]
+run = "pnpm --filter @workspace/spicy-creations run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/spicy-creations", "run", "build" ]
+publicDir = "artifacts/spicy-creations/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19125"
+BASE_PATH = "/"
