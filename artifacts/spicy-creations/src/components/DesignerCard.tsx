@@ -1,5 +1,5 @@
 import { useRef, useState, useCallback } from "react";
-import { ChevronLeft, ChevronRight, Edit2, Trash2, Plus, Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Edit2, Trash2, Plus, Download, Filter } from "lucide-react";
 import type { Designer, GalleryImage } from "../types";
 
 interface DesignerCardProps {
@@ -9,10 +9,11 @@ interface DesignerCardProps {
   onEdit: (designer: Designer) => void;
   onDelete: (id: string) => void;
   onDeleteImage: (designerId: string, imageId: string) => void;
+  onSelectDesigner: (id: string) => void;
 }
 
-function downloadImage(src: string, caption?: string) {
-  const filename = (caption || "image").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+function downloadImage(src: string) {
+  const filename = "spicy_creations_" + Date.now() + ".jpg";
   if (src.startsWith("data:")) {
     const a = document.createElement("a");
     a.href = src;
@@ -37,13 +38,12 @@ function downloadImage(src: string, caption?: string) {
 
 interface GalleryItemProps {
   img: GalleryImage;
-  idx: number;
   isAdmin: boolean;
   onImageClick: () => void;
   onDeleteImage: () => void;
 }
 
-function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: GalleryItemProps) {
+function GalleryItem({ img, isAdmin, onImageClick, onDeleteImage }: GalleryItemProps) {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pressing, setPressing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -51,6 +51,7 @@ function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: Gallery
   const didLongPress = useRef(false);
 
   const startLongPress = useCallback(() => {
+    if (!isAdmin) return;
     didLongPress.current = false;
     setPressing(true);
     setProgress(0);
@@ -68,7 +69,7 @@ function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: Gallery
         onDeleteImage();
       }
     }, 1500);
-  }, [onDeleteImage]);
+  }, [isAdmin, onDeleteImage]);
 
   const cancelLongPress = useCallback(() => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
@@ -95,37 +96,31 @@ function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: Gallery
       onTouchStart={startLongPress}
       onTouchEnd={cancelLongPress}
       onTouchCancel={cancelLongPress}
-      onContextMenu={e => e.preventDefault()}
+      onContextMenu={isAdmin ? (e) => e.preventDefault() : undefined}
     >
       <img
         src={img.src}
-        alt={img.caption || ""}
+        alt=""
         className="w-full h-full object-cover transition-transform duration-500 group-hover/img:scale-110 pointer-events-none"
         loading="lazy"
         draggable={false}
       />
 
       {/* Overlay */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent opacity-0 group-hover/img:opacity-100 transition-opacity duration-300" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover/img:opacity-100 transition-opacity duration-300" />
 
       {/* Red top accent */}
       <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#dc1c1c] transform scale-x-0 group-hover/img:scale-x-100 transition-transform duration-300" />
-
-      {/* Caption */}
-      {img.caption && (
-        <div className="absolute bottom-0 left-0 right-0 p-2.5 translate-y-full group-hover/img:translate-y-0 transition-transform duration-300">
-          <p className="text-white text-xs font-medium leading-tight">{img.caption}</p>
-        </div>
-      )}
 
       {/* Download button */}
       <button
         className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 hover:bg-[#dc1c1c]/80 text-white opacity-0 group-hover/img:opacity-100 transition-all z-10 backdrop-blur-sm"
         onClick={e => {
           e.stopPropagation();
-          downloadImage(img.src, img.caption);
+          downloadImage(img.src);
         }}
         onMouseDown={e => e.stopPropagation()}
+        onTouchStart={e => e.stopPropagation()}
         title="Save to device"
       >
         <Download className="w-3.5 h-3.5" />
@@ -140,14 +135,15 @@ function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: Gallery
             if (confirm("Delete this image?")) onDeleteImage();
           }}
           onMouseDown={e => e.stopPropagation()}
+          onTouchStart={e => e.stopPropagation()}
           title="Delete image"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       )}
 
-      {/* Long-press progress ring */}
-      {pressing && (
+      {/* Long-press progress ring (admin only) */}
+      {isAdmin && pressing && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="relative w-14 h-14">
             <svg className="w-full h-full -rotate-90" viewBox="0 0 56 56">
@@ -170,7 +166,7 @@ function GalleryItem({ img, idx, isAdmin, onImageClick, onDeleteImage }: Gallery
   );
 }
 
-export default function DesignerCard({ designer, isAdmin, onImageClick, onEdit, onDelete, onDeleteImage }: DesignerCardProps) {
+export default function DesignerCard({ designer, isAdmin, onImageClick, onEdit, onDelete, onDeleteImage, onSelectDesigner }: DesignerCardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showLeft, setShowLeft] = useState(false);
   const [showRight, setShowRight] = useState(true);
@@ -198,9 +194,14 @@ export default function DesignerCard({ designer, isAdmin, onImageClick, onEdit, 
     <div className="mb-14 animate-fade-in-up">
       {/* Designer Header */}
       <div className="flex items-center justify-between mb-5 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => onSelectDesigner(designer.id)}
+          className="flex items-center gap-3 group/name text-left"
+          title={`Show only ${designer.name}'s covers`}
+        >
           {/* Profile Photo */}
-          <div className="w-11 h-11 rounded-full overflow-hidden flex-shrink-0 border-2 border-[#dc1c1c]/40"
+          <div className="w-11 h-11 rounded-full overflow-hidden flex-shrink-0 border-2 border-[#dc1c1c]/40 group-hover/name:border-[#dc1c1c] transition-colors"
             style={{ boxShadow: "0 0 14px rgba(220,28,28,0.3)" }}>
             {designer.profilePhoto ? (
               <img src={designer.profilePhoto} alt={designer.name} className="w-full h-full object-cover" />
@@ -211,8 +212,13 @@ export default function DesignerCard({ designer, isAdmin, onImageClick, onEdit, 
             )}
           </div>
 
-          <h2 className="text-lg font-black text-white tracking-tight">{designer.name}</h2>
-        </div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-black text-white tracking-tight group-hover/name:text-[#dc1c1c] transition-colors">
+              {designer.name}
+            </h2>
+            <Filter className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))] opacity-0 group-hover/name:opacity-100 group-hover/name:text-[#dc1c1c] transition-all" />
+          </div>
+        </button>
 
         {/* Admin Actions */}
         {isAdmin && (
@@ -269,7 +275,6 @@ export default function DesignerCard({ designer, isAdmin, onImageClick, onEdit, 
             <GalleryItem
               key={img.id}
               img={img}
-              idx={idx}
               isAdmin={isAdmin}
               onImageClick={() => onImageClick(designer.images, idx)}
               onDeleteImage={() => onDeleteImage(designer.id, img.id)}

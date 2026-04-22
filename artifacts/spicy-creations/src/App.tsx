@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import Header from "./components/Header";
 import HeroSection from "./components/HeroSection";
 import DesignerCard from "./components/DesignerCard";
@@ -13,6 +13,7 @@ import type { Designer, GalleryImage } from "./types";
 export default function App() {
   const { designers, loaded, addDesigner, updateDesigner, deleteDesigner, deleteImage } = useDesigners();
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterDesignerId, setFilterDesignerId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showPasskey, setShowPasskey] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -21,11 +22,22 @@ export default function App() {
   const [lightboxImages, setLightboxImages] = useState<GalleryImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
-  const filteredDesigners = useMemo(() => {
+  const filteredDesigner = useMemo(
+    () => designers.find(d => d.id === filterDesignerId) ?? null,
+    [designers, filterDesignerId]
+  );
+
+  const visibleDesigners = useMemo(() => {
+    let result = designers;
+    if (filterDesignerId) {
+      result = result.filter(d => d.id === filterDesignerId);
+    }
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return designers;
-    return designers.filter(d => d.name.toLowerCase().includes(q));
-  }, [designers, searchQuery]);
+    if (q) {
+      result = result.filter(d => d.name.toLowerCase().includes(q));
+    }
+    return result;
+  }, [designers, searchQuery, filterDesignerId]);
 
   const handleLogoDoubleClick = () => {
     if (isAdmin) return;
@@ -46,12 +58,24 @@ export default function App() {
     setEditingDesigner(null);
   };
 
+  const handleSelectDesigner = (id: string) => {
+    setFilterDesignerId(prev => (prev === id ? null : id));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleShowAll = () => {
+    setFilterDesignerId(null);
+    setSearchQuery("");
+  };
+
   const openLightbox = (images: GalleryImage[], index: number) => {
     setLightboxImages(images);
     setLightboxIndex(index);
   };
 
   const closeLightbox = () => setLightboxImages([]);
+
+  const showHero = !searchQuery && !filterDesignerId;
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
@@ -64,16 +88,16 @@ export default function App() {
       />
 
       <main>
-        {!searchQuery && <HeroSection />}
+        {showHero && <HeroSection />}
 
         {/* Admin toolbar */}
         {isAdmin && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-6 mt-6">
             <div className="flex items-center justify-between p-4 rounded-xl border border-[#dc1c1c]/30 bg-[#dc1c1c]/5">
               <div>
                 <p className="text-[#dc1c1c] font-black text-sm">Admin Mode Active</p>
                 <p className="text-[hsl(var(--muted-foreground))] text-xs mt-0.5">
-                  Add, edit, delete designers and covers. Long-press any cover to delete it.
+                  Add, edit, delete designers and covers. Long-press any cover to delete.
                 </p>
               </div>
               <button
@@ -91,17 +115,38 @@ export default function App() {
           </div>
         )}
 
-        {/* Search results header */}
-        {searchQuery && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
-            <div className="flex items-center gap-3">
-              <div className="h-6 w-1 bg-[#dc1c1c] rounded-full" />
-              <h2 className="text-2xl font-black text-white">
-                Results for "{searchQuery}"
-              </h2>
-              <span className="text-[hsl(var(--muted-foreground))] text-sm">
-                ({filteredDesigners.length} found)
-              </span>
+        {/* Active filter banner */}
+        {(filterDesignerId || searchQuery) && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 mt-6">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="h-6 w-1 bg-[#dc1c1c] rounded-full" />
+                {filteredDesigner && (
+                  <h2 className="text-2xl font-black text-white">
+                    Covers by <span className="text-[#dc1c1c]">{filteredDesigner.name}</span>
+                  </h2>
+                )}
+                {searchQuery && !filteredDesigner && (
+                  <h2 className="text-2xl font-black text-white">
+                    Results for "{searchQuery}"
+                  </h2>
+                )}
+                {searchQuery && filteredDesigner && (
+                  <span className="text-[hsl(var(--muted-foreground))] text-sm">
+                    matching "{searchQuery}"
+                  </span>
+                )}
+                <span className="text-[hsl(var(--muted-foreground))] text-sm">
+                  ({visibleDesigners.length} found)
+                </span>
+              </div>
+              <button
+                onClick={handleShowAll}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#dc1c1c]/40 hover:border-[#dc1c1c] hover:bg-[#dc1c1c]/10 text-white text-sm font-bold transition-all"
+              >
+                <X className="w-3.5 h-3.5" />
+                Show All
+              </button>
             </div>
           </div>
         )}
@@ -123,10 +168,10 @@ export default function App() {
               </div>
             ))}
           </div>
-        ) : filteredDesigners.length === 0 ? (
+        ) : visibleDesigners.length === 0 ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <EmptyState
-              isSearch={!!searchQuery}
+              isSearch={!!searchQuery || !!filterDesignerId}
               isAdmin={isAdmin}
               onAddDesigner={() => {
                 setEditingDesigner(null);
@@ -135,7 +180,7 @@ export default function App() {
             />
           </div>
         ) : (
-          filteredDesigners.map(designer => (
+          visibleDesigners.map(designer => (
             <DesignerCard
               key={designer.id}
               designer={designer}
@@ -144,6 +189,7 @@ export default function App() {
               onEdit={handleEditDesigner}
               onDelete={deleteDesigner}
               onDeleteImage={deleteImage}
+              onSelectDesigner={handleSelectDesigner}
             />
           ))
         )}

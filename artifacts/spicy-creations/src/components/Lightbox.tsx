@@ -11,8 +11,8 @@ interface LightboxProps {
   onNavigate?: (index: number) => void;
 }
 
-function downloadImage(src: string, caption?: string) {
-  const filename = (caption || "image").replace(/[^a-z0-9]/gi, "_") + ".jpg";
+function downloadImage(src: string) {
+  const filename = "spicy_creations_" + Date.now() + ".jpg";
   if (src.startsWith("data:")) {
     const a = document.createElement("a");
     a.href = src;
@@ -67,16 +67,14 @@ export default function Lightbox({ images, currentIndex, onClose, onPrev, onNext
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Download button */}
           <button
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#dc1c1c]/60 text-white text-xs font-semibold transition-all backdrop-blur-sm"
-            onClick={() => downloadImage(image.src, image.caption)}
+            onClick={() => downloadImage(image.src)}
           >
             <Download className="w-3.5 h-3.5" />
             Save
           </button>
 
-          {/* Close */}
           <button
             className="p-2 rounded-lg bg-white/10 hover:bg-[#dc1c1c]/50 text-white transition-all"
             onClick={onClose}
@@ -103,25 +101,10 @@ export default function Lightbox({ images, currentIndex, onClose, onPrev, onNext
       >
         <img
           src={image.src}
-          alt={image.caption || "Gallery image"}
+          alt=""
           className="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl"
           style={{ boxShadow: "0 0 80px rgba(220,28,28,0.18)" }}
         />
-        {image.caption && (
-          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4 rounded-b-xl">
-            <p className="text-white text-sm font-medium text-center">{image.caption}</p>
-          </div>
-        )}
-
-        {/* Download overlay on image */}
-        <button
-          className="absolute bottom-3 right-3 p-2 rounded-lg bg-black/60 hover:bg-[#dc1c1c]/70 text-white transition-all backdrop-blur-sm opacity-0 hover:opacity-100 group"
-          onClick={e => { e.stopPropagation(); downloadImage(image.src, image.caption); }}
-          title="Save to device"
-          style={{ opacity: undefined }}
-        >
-          <Download className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Next */}

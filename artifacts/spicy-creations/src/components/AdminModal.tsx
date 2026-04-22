@@ -1,19 +1,12 @@
 import { useState, useRef } from "react";
 import { X, Trash2, Upload, User } from "lucide-react";
 import type { Designer, GalleryImage } from "../types";
+import { uploadToCloudinary } from "../lib/cloudinary";
 
 interface AdminModalProps {
   designer?: Designer | null;
   onClose: () => void;
   onSave: (data: Omit<Designer, "id" | "createdAt">) => void;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = ev => resolve(ev.target?.result as string);
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function AdminModal({ designer, onClose, onSave }: AdminModalProps) {
@@ -22,41 +15,48 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
   const [images, setImages] = useState<GalleryImage[]>(designer?.images ?? []);
   const [uploading, setUploading] = useState(false);
   const [uploadingProfile, setUploadingProfile] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const coverFileRef = useRef<HTMLInputElement>(null);
   const profileFileRef = useRef<HTMLInputElement>(null);
 
   const handleProfileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError(null);
     setUploadingProfile(true);
-    const src = await readFileAsBase64(file);
-    setProfilePhoto(src);
-    setUploadingProfile(false);
-    e.target.value = "";
+    try {
+      const url = await uploadToCloudinary(file);
+      setProfilePhoto(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Profile photo upload failed.");
+    } finally {
+      setUploadingProfile(false);
+      e.target.value = "";
+    }
   };
 
   const handleCoverFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
+    setError(null);
     setUploading(true);
-    const newImages: GalleryImage[] = await Promise.all(
-      files.map(async file => ({
-        id: crypto.randomUUID(),
-        src: await readFileAsBase64(file),
-        caption: file.name.replace(/\.[^.]+$/, "")
-      }))
-    );
-    setImages(prev => [...prev, ...newImages]);
-    setUploading(false);
-    e.target.value = "";
+    try {
+      const newImages: GalleryImage[] = [];
+      for (const file of files) {
+        const url = await uploadToCloudinary(file);
+        newImages.push({ id: crypto.randomUUID(), src: url });
+      }
+      setImages(prev => [...prev, ...newImages]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Cover upload failed.");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
   };
 
   const removeImage = (id: string) => {
     setImages(prev => prev.filter(img => img.id !== id));
-  };
-
-  const updateCaption = (id: string, caption: string) => {
-    setImages(prev => prev.map(img => img.id === id ? { ...img, caption } : img));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -88,14 +88,17 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {/* Profile Photo + Name */}
           <div className="flex items-center gap-5">
-            {/* Profile Photo */}
             <div className="flex-shrink-0">
               <div
                 className="w-20 h-20 rounded-full overflow-hidden border-2 border-[#dc1c1c]/40 cursor-pointer hover:border-[#dc1c1c] transition-colors relative group/avatar"
-                onClick={() => profileFileRef.current?.click()}
+                onClick={() => !uploadingProfile && profileFileRef.current?.click()}
                 title="Click to upload profile photo"
               >
-                {profilePhoto ? (
+                {uploadingProfile ? (
+                  <div className="w-full h-full bg-[hsl(var(--muted))] flex items-center justify-center">
+                    <div className="w-6 h-6 border-2 border-[#dc1c1c]/30 border-t-[#dc1c1c] rounded-full animate-spin" />
+                  </div>
+                ) : profilePhoto ? (
                   <>
                     <img src={profilePhoto} alt="Profile" className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/avatar:opacity-100 transition-opacity flex items-center justify-center">
@@ -104,14 +107,8 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
                   </>
                 ) : (
                   <div className="w-full h-full red-gradient flex flex-col items-center justify-center gap-1">
-                    {uploadingProfile ? (
-                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <User className="w-6 h-6 text-white/60" />
-                        <span className="text-white/50 text-[9px] text-center leading-tight">Upload Photo</span>
-                      </>
-                    )}
+                    <User className="w-6 h-6 text-white/60" />
+                    <span className="text-white/50 text-[9px] text-center leading-tight">Upload Photo</span>
                   </div>
                 )}
               </div>
@@ -119,7 +116,6 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
               <p className="text-[hsl(var(--muted-foreground))] text-[10px] text-center mt-1">Profile</p>
             </div>
 
-            {/* Name */}
             <div className="flex-1">
               <label className="block text-sm font-semibold text-white mb-1.5">
                 Designer Name <span className="text-[#dc1c1c]">*</span>
@@ -146,8 +142,17 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
                 disabled={uploading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg red-gradient hover:opacity-90 text-white text-xs font-semibold transition-all disabled:opacity-50"
               >
-                <Upload className="w-3.5 h-3.5" />
-                {uploading ? "Processing..." : "Upload Covers"}
+                {uploading ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload Covers
+                  </>
+                )}
               </button>
             </div>
             <input
@@ -165,7 +170,7 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
                   <div key={img.id} className="relative group/thumb rounded-lg overflow-hidden bg-[hsl(var(--muted))]" style={{ aspectRatio: "3/4" }}>
                     <img
                       src={img.src}
-                      alt={img.caption || ""}
+                      alt=""
                       className="w-full h-full object-cover"
                     />
                     <button
@@ -175,12 +180,6 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
-                    <input
-                      value={img.caption ?? ""}
-                      onChange={e => updateCaption(img.id, e.target.value)}
-                      placeholder="Caption"
-                      className="absolute bottom-0 left-0 right-0 bg-black/70 text-white text-[10px] px-2 py-1 outline-none placeholder:text-white/40"
-                    />
                   </div>
                 ))}
               </div>
@@ -193,6 +192,10 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
                 <p className="text-[hsl(var(--muted-foreground))] text-sm">Click to upload cover images</p>
                 <p className="text-[hsl(var(--muted-foreground))] text-xs mt-0.5">Portrait orientation recommended (3:4)</p>
               </div>
+            )}
+
+            {error && (
+              <p className="text-red-400 text-xs mt-2">{error}</p>
             )}
           </div>
 
@@ -207,7 +210,8 @@ export default function AdminModal({ designer, onClose, onSave }: AdminModalProp
             </button>
             <button
               type="submit"
-              className="flex-1 py-2.5 rounded-lg red-gradient hover:opacity-90 text-white font-black text-sm transition-all"
+              disabled={uploading || uploadingProfile}
+              className="flex-1 py-2.5 rounded-lg red-gradient hover:opacity-90 disabled:opacity-50 text-white font-black text-sm transition-all"
               style={{ boxShadow: "0 0 20px rgba(220,28,28,0.3)" }}
             >
               {designer ? "Save Changes" : "Add Designer"}
